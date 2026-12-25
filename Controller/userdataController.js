@@ -1,6 +1,7 @@
 const pool = require('../db/db');
 const QRCode = require('qrcode');
-
+const { generateStyledQR } = require('../utils/styledQR');
+ 
  
 exports.addUser = async (req, res) => {
   const {
@@ -41,12 +42,12 @@ exports.addUser = async (req, res) => {
     [user_name]
   );
 
-  if (checkUser.rows.length > 0) {
-    return res.status(400).json({
-      statusCode: 400,
-      message: 'Username already exists. Please choose another one.',
-    });
-  }
+  // if (checkUser.rows.length > 0) {
+  //   return res.status(400).json({
+  //     statusCode: 400,
+  //     message: 'Username already exists. Please choose another one.',
+  //   });
+  // }
     // Initial insert
     const result = await pool.query(
       `INSERT INTO users (
@@ -82,7 +83,11 @@ exports.addUser = async (req, res) => {
     const qrData = `https://digispheretech.in/linkstand/${userName}`;
     const qrCodePath = `uploads/qrcode_${userId}.png`;
 
-    await QRCode.toFile(qrCodePath, qrData, { width: 300 });
+    await generateStyledQR(qrData, qrCodePath, {
+      logoPath: logoFile ? `uploads/${logoFile.filename}` : null,
+      color: '#057dcd',
+      size: 1000,
+    });
 
     // Update user with QR code, logo image, and generated URL
     await pool.query(

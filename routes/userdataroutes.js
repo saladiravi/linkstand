@@ -3,7 +3,6 @@ const router = express.Router();
 const userController = require('../Controller/userdataController');
 const upload=require('../utils/fileupload');
 
- 
 
 router.post('/adduser',upload.fields([
     {name:'logo',maxCount:1},

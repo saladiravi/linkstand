@@ -230,7 +230,7 @@ exports.getUserbyId = async (req, res) => {
 };
 
 // Controller
-const getUserByName = async (req, res) => {
+exports.getUserByName = async (req, res) => {
   const userName = req.params.user_name.trim();
 
   try {

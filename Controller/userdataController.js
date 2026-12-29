@@ -3,6 +3,7 @@ const QRCode = require('qrcode');
 const { generateStyledQR } = require('../utils/styledQR');
  
  
+
 exports.addUser = async (req, res) => {
   const {
     user_name,
@@ -14,48 +15,109 @@ exports.addUser = async (req, res) => {
     url,
     youtube,
     contact,
+    city,
   } = req.body;
 
   const brochureFile = req.files?.brochure?.[0];
   const logoFile = req.files?.logo?.[0];
 
-  const allowedMimeTypes = ['image/png', 'image/jpg', 'image/jpeg', 'application/pdf'];
+  const allowedMimeTypes = [
+    'image/png',
+    'image/jpg',
+    'image/jpeg',
+    'application/pdf'
+  ];
 
-  // Validate file types
-  const isValidFile = (file) => file && allowedMimeTypes.includes(file.mimetype);
+  const isValidFile = (file) =>
+    file && allowedMimeTypes.includes(file.mimetype);
 
-  if ((brochureFile && !isValidFile(brochureFile)) || (logoFile && !isValidFile(logoFile))) {
+  if (
+    (brochureFile && !isValidFile(brochureFile)) ||
+    (logoFile && !isValidFile(logoFile))
+  ) {
     return res.status(400).json({
       statusCode: 400,
       message: 'Invalid file type. Only PNG, JPG, JPEG, and PDF files are allowed.',
     });
   }
 
-  const currentDate = new Date();
-  const expiryDate = new Date();
-  expiryDate.setFullYear(currentDate.getFullYear() + 1);
+  if (!user_name || !city) {
+    return res.status(400).json({
+      statusCode: 400,
+      message: 'Username and city are required.',
+    });
+  }
+
+  const client = await pool.connect();
 
   try {
+    const cityCodes = {
+      vijayawada: 'VJ',
+      hyderabad: 'HY',
+    };
 
-     const checkUser = await pool.query(
-    'SELECT user_id FROM users WHERE user_name = $1',
-    [user_name]
-  );
+    const normalizedCity = city.trim().toLowerCase();
 
-  // if (checkUser.rows.length > 0) {
-  //   return res.status(400).json({
-  //     statusCode: 400,
-  //     message: 'Username already exists. Please choose another one.',
-  //   });
-  // }
-    // Initial insert
-    const result = await pool.query(
+    const cityCode =
+      cityCodes[normalizedCity] ||
+      normalizedCity.substring(0, 2).toUpperCase();
+
+    const currentDate = new Date();
+
+    const expiryDate = new Date();
+    expiryDate.setFullYear(expiryDate.getFullYear() + 1);
+
+    await client.query('BEGIN');
+
+    // Global lock: prevents duplicate serial numbers
+    // across all cities during simultaneous registrations.
+    await client.query(
+      `SELECT pg_advisory_xact_lock(777123)`
+    );
+
+    // Get the highest existing serial number across all cities
+    const sequenceResult = await client.query(
+      `SELECT COALESCE(
+        MAX(
+          substring(user_qr_id FROM '^DIGILS-A([0-9]+)')::INTEGER
+        ),
+        0
+      ) AS max_no
+      FROM users
+      WHERE user_qr_id ~ '^DIGILS-A[0-9]+[A-Z]+$'`
+    );
+
+    const nextNumber =
+      Number(sequenceResult.rows[0].max_no) + 1;
+
+    // Generate user QR ID
+    const userQrId =
+      `DIGILS-A${String(nextNumber).padStart(2, '0')}${cityCode}`;
+
+    // Insert user
+    const result = await client.query(
       `INSERT INTO users (
-        user_name, review, location, whatsapp,
-        instagram, facebook, url, brochure,
-        youtube, logo, contact, date, expiry_date, genrateurl
+        user_name,
+        review,
+        location,
+        whatsapp,
+        instagram,
+        facebook,
+        url,
+        brochure,
+        youtube,
+        logo,
+        contact,
+        date,
+        expiry_date,
+        genrateurl,
+        city,
+        user_qr_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14, $15, $16
+      )
       RETURNING *`,
       [
         user_name,
@@ -65,59 +127,91 @@ exports.addUser = async (req, res) => {
         instagram,
         facebook,
         url,
-        brochureFile ? `uploads/${brochureFile.filename}` : null,
+        brochureFile
+          ? `uploads/${brochureFile.filename}`
+          : null,
         youtube,
-        logoFile ? `uploads/${logoFile.filename}` : null,
+        logoFile
+          ? `uploads/${logoFile.filename}`
+          : null,
         contact,
         currentDate,
         expiryDate,
-        '' // genrateurl initially empty, will be updated next
+        '',
+        city,
+        userQrId
       ]
     );
 
     const newUser = result.rows[0];
+
     const userId = newUser.user_id;
-    const userName = newUser.user_name;
 
-    // Generate QR Code and URL
-    const qrData = `https://digispheretech.in/linkstand/${userName}`;
-    const qrCodePath = `uploads/qrcode_${userId}.png`;
+    // Generate QR URL
+    const qrData =
+      `https://digispheretech.in/linkstand/${user_name}`;
 
+    const qrCodePath =
+      `uploads/qrcode_${userId}.png`;
+
+    // Generate styled QR code
     await generateStyledQR(qrData, qrCodePath, {
-      logoPath: logoFile ? `uploads/${logoFile.filename}` : null,
+      logoPath: logoFile
+        ? `uploads/${logoFile.filename}`
+        : null,
       color: '#057dcd',
       size: 1000,
     });
 
-    // Update user with QR code, logo image, and generated URL
-    await pool.query(
-      `UPDATE users SET qr_code = $1, qr_scanner_image = $2, genrateurl = $3 WHERE user_id = $4`,
+    // Update QR code details
+    await client.query(
+      `UPDATE users
+       SET qr_code = $1,
+           qr_scanner_image = $2,
+           genrateurl = $3
+       WHERE user_id = $4`,
       [
         qrCodePath,
-        logoFile ? `uploads/${logoFile.filename}` : null,
+        logoFile
+          ? `uploads/${logoFile.filename}`
+          : null,
         qrData,
         userId
       ]
     );
 
+    await client.query('COMMIT');
+
     res.status(200).json({
       statusCode: 200,
-      message: 'User added with QR Code and dates',
+      message: 'User added successfully with QR Code',
       user: {
         ...newUser,
+        user_qr_id: userQrId,
         qr_code: qrCodePath,
-        qr_scanner_image: logoFile ? `uploads/${logoFile.filename}` : null,
+        qr_scanner_image: logoFile
+          ? `uploads/${logoFile.filename}`
+          : null,
         genrateurl: qrData,
         date: currentDate,
         expiry_date: expiryDate
       }
     });
+
   } catch (error) {
+    await client.query('ROLLBACK');
+
     console.error('Error in addUser:', error);
-    res.status(500).send('Error adding user');
+
+    res.status(500).json({
+      statusCode: 500,
+      message: error.message || 'Error adding user'
+    });
+
+  } finally {
+    client.release();
   }
 };
-
 
 
 exports.getAllUser = async (req, res) => {
@@ -243,7 +337,7 @@ exports.updateUser = async (req, res) => {
   try {
     const {
       user_id, user_name, review, location, whatsapp,
-      instagram, facebook, url, youtube, contact
+      instagram, facebook, url, youtube, contact,city
     } = req.body;
 
     const brochureFile = req.files?.brochure?.[0];
@@ -323,7 +417,10 @@ exports.updateUser = async (req, res) => {
       fields.push(`"youtube" = $${index++}`);
       values.push(youtube);
     }
-
+    if(city){
+      fields.push(`"city"=$${index++}`);
+      values.push()
+    }
     if (fields.length === 0) {
       return res.status(400).json({
         statusCode: 400,

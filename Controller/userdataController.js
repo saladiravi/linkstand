@@ -235,9 +235,7 @@ exports.getUserByName = async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT *
-       FROM users
-       WHERE LOWER(user_name) = LOWER($1)`,
+      `SELECT * FROM users WHERE LOWER(user_name) = LOWER($1)`,
       [userName]
     );
 

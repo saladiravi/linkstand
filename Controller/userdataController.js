@@ -1,8 +1,6 @@
-const pool = require('../db/db');
-const QRCode = require('qrcode');
-const { generateStyledQR } = require('../utils/styledQR');
- 
- 
+const pool = require("../db/db");
+const QRCode = require("qrcode");
+const { generateStyledQR } = require("../utils/styledQR");
 
 exports.addUser = async (req, res) => {
   const {
@@ -22,10 +20,10 @@ exports.addUser = async (req, res) => {
   const logoFile = req.files?.logo?.[0];
 
   const allowedMimeTypes = [
-    'image/png',
-    'image/jpg',
-    'image/jpeg',
-    'application/pdf'
+    "image/png",
+    "image/jpg",
+    "image/jpeg",
+    "application/pdf",
   ];
 
   const isValidFile = (file) =>
@@ -37,14 +35,15 @@ exports.addUser = async (req, res) => {
   ) {
     return res.status(400).json({
       statusCode: 400,
-      message: 'Invalid file type. Only PNG, JPG, JPEG, and PDF files are allowed.',
+      message:
+        "Invalid file type. Only PNG, JPG, JPEG, and PDF files are allowed.",
     });
   }
 
   if (!user_name || !city) {
     return res.status(400).json({
       statusCode: 400,
-      message: 'Username and city are required.',
+      message: "Username and city are required.",
     });
   }
 
@@ -52,28 +51,25 @@ exports.addUser = async (req, res) => {
 
   try {
     const cityCodes = {
-      vijayawada: 'VJ',
-      hyderabad: 'HY',
+      vijayawada: "VJ",
+      hyderabad: "HY",
     };
 
     const normalizedCity = city.trim().toLowerCase();
 
     const cityCode =
-      cityCodes[normalizedCity] ||
-      normalizedCity.substring(0, 2).toUpperCase();
+      cityCodes[normalizedCity] || normalizedCity.substring(0, 2).toUpperCase();
 
     const currentDate = new Date();
 
     const expiryDate = new Date();
     expiryDate.setFullYear(expiryDate.getFullYear() + 1);
 
-    await client.query('BEGIN');
+    await client.query("BEGIN");
 
     // Global lock: prevents duplicate serial numbers
     // across all cities during simultaneous registrations.
-    await client.query(
-      `SELECT pg_advisory_xact_lock(777123)`
-    );
+    await client.query(`SELECT pg_advisory_xact_lock(777123)`);
 
     // Get the highest existing serial number across all cities
     const sequenceResult = await client.query(
@@ -84,15 +80,13 @@ exports.addUser = async (req, res) => {
         0
       ) AS max_no
       FROM users
-      WHERE user_qr_id ~ '^DIGILS-A[0-9]+[A-Z]+$'`
+      WHERE user_qr_id ~ '^DIGILS-A[0-9]+[A-Z]+$'`,
     );
 
-    const nextNumber =
-      Number(sequenceResult.rows[0].max_no) + 1;
+    const nextNumber = Number(sequenceResult.rows[0].max_no) + 1;
 
     // Generate user QR ID
-    const userQrId =
-      `DIGILS-A${String(nextNumber).padStart(2, '0')}${cityCode}`;
+    const userQrId = `DIGILS-A${String(nextNumber).padStart(2, "0")}${cityCode}`;
 
     // Insert user
     const result = await client.query(
@@ -127,20 +121,16 @@ exports.addUser = async (req, res) => {
         instagram,
         facebook,
         url,
-        brochureFile
-          ? `uploads/${brochureFile.filename}`
-          : null,
+        brochureFile ? `uploads/${brochureFile.filename}` : null,
         youtube,
-        logoFile
-          ? `uploads/${logoFile.filename}`
-          : null,
+        logoFile ? `uploads/${logoFile.filename}` : null,
         contact,
         currentDate,
         expiryDate,
-        '',
+        "",
         city,
-        userQrId
-      ]
+        userQrId,
+      ],
     );
 
     const newUser = result.rows[0];
@@ -148,18 +138,14 @@ exports.addUser = async (req, res) => {
     const userId = newUser.user_id;
 
     // Generate QR URL
-    const qrData =
-      `https://digispheretech.in/linkstand/${user_name}`;
+    const qrData = `https://digispheretech.in/linkstand/${user_name}`;
 
-    const qrCodePath =
-      `uploads/qrcode_${userId}.png`;
+    const qrCodePath = `uploads/qrcode_${userId}.png`;
 
     // Generate styled QR code
     await generateStyledQR(qrData, qrCodePath, {
-      logoPath: logoFile
-        ? `uploads/${logoFile.filename}`
-        : null,
-      color: '#057dcd',
+      logoPath: logoFile ? `uploads/${logoFile.filename}` : null,
+      color: "#057dcd",
       size: 1000,
     });
 
@@ -172,186 +158,186 @@ exports.addUser = async (req, res) => {
        WHERE user_id = $4`,
       [
         qrCodePath,
-        logoFile
-          ? `uploads/${logoFile.filename}`
-          : null,
+        logoFile ? `uploads/${logoFile.filename}` : null,
         qrData,
-        userId
-      ]
+        userId,
+      ],
     );
 
-    await client.query('COMMIT');
+    await client.query("COMMIT");
 
     res.status(200).json({
       statusCode: 200,
-      message: 'User added successfully with QR Code',
+      message: "User added successfully with QR Code",
       user: {
         ...newUser,
         user_qr_id: userQrId,
         qr_code: qrCodePath,
-        qr_scanner_image: logoFile
-          ? `uploads/${logoFile.filename}`
-          : null,
+        qr_scanner_image: logoFile ? `uploads/${logoFile.filename}` : null,
         genrateurl: qrData,
         date: currentDate,
-        expiry_date: expiryDate
-      }
+        expiry_date: expiryDate,
+      },
     });
-
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query("ROLLBACK");
 
-    console.error('Error in addUser:', error);
+    console.error("Error in addUser:", error);
 
     res.status(500).json({
       statusCode: 500,
-      message: error.message || 'Error adding user'
+      message: error.message || "Error adding user",
     });
-
   } finally {
     client.release();
   }
 };
-
 
 exports.getAllUser = async (req, res) => {
   try {
     const alluser = await pool.query("SELECT * FROM users");
     res.status(200).json({
       statusCode: 200,
-      message: 'Users Fetched Sucessfully',
+      message: "Users Fetched Sucessfully",
       ads: alluser.rows,
-    })
+    });
   } catch (err) {
-    res.status(500).json({ message: 'Internal Server error' })
+    res.status(500).json({ message: "Internal Server error" });
   }
-}
-
+};
 
 exports.getUserbyId = async (req, res) => {
   try {
-    const { user_id } = req.body
+    const { user_id } = req.body;
 
-    const userid = await pool.query("SELECT * FROM users WHERE user_id=$1",
-      [user_id]
-    );
+    const userid = await pool.query("SELECT * FROM users WHERE user_id=$1", [
+      user_id,
+    ]);
     if (userid.rows.length === 0) {
       return res.status(404).json({
         statusCode: 404,
-        message: 'user not found'
-
-      })
+        message: "user not found",
+      });
     }
     res.status(200).json({
       statusCode: 200,
-      message: 'User Fetched Sucessfully',
-      user: userid.rows
-    })
+      message: "User Fetched Sucessfully",
+      user: userid.rows,
+    });
   } catch (error) {
-    res.status(500).json({ message: 'internal Server error' })
+    res.status(500).json({ message: "internal Server error" });
   }
-}
+};
 
-
- // Controller
+// Controller
 exports.getUserProfile = async (req, res) => {
   const { user_name } = req.body;
 
   try {
     const userResult = await pool.query(
       `SELECT * FROM users WHERE user_name = $1`,
-      [user_name]
+      [user_name],
     );
 
-    if (userResult.rowCount === 0) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    const user = userResult.rows[0];
-
-
     res.status(200).json({
-      user
+      statusCode: 200,
+      message: "User Fetched Sucessfully",
+      user: userResult.rows,
     });
-
   } catch (error) {
-    console.error('Error fetching profile:', error);
-    res.status(500).json({ message: 'Internal Server Error' });
+    console.error("Error fetching profile:", error);
+    res.status(500).json({
+      statusCode: 200,
+      message: "Internal Server Error",
+    });
   }
 };
-
 
 exports.deleteUser = async (req, res) => {
   try {
-      const { user_id } = req.body;
+    const { user_id } = req.body;
 
-      if (!user_id) {
-          return res.status(400).json({
-              statusCode: 400,
-              message: 'user id is required',
-          });
-      }
-
-
-      const checkUser = await pool.query(
-          'SELECT * FROM users WHERE user_id = $1',
-          [user_id]
-      );
-
-      if (checkUser.rows.length === 0) {
-          return res.status(404).json({
-              statusCode: 404,
-              message: 'User not found',
-          });
-      }
-
-
-      const deleteuser = await pool.query(
-          'DELETE FROM users WHERE user_id = $1 RETURNING *',
-          [user_id]
-      );
-
-      res.status(200).json({
-          statusCode: 200,
-          message: 'User deleted successfully',
-          deleteduser: deleteuser.rows[0],
+    if (!user_id) {
+      return res.status(400).json({
+        statusCode: 400,
+        message: "user id is required",
       });
+    }
 
+    const checkUser = await pool.query(
+      "SELECT * FROM users WHERE user_id = $1",
+      [user_id],
+    );
+
+    if (checkUser.rows.length === 0) {
+      return res.status(404).json({
+        statusCode: 404,
+        message: "User not found",
+      });
+    }
+
+    const deleteuser = await pool.query(
+      "DELETE FROM users WHERE user_id = $1 RETURNING *",
+      [user_id],
+    );
+
+    res.status(200).json({
+      statusCode: 200,
+      message: "User deleted successfully",
+      deleteduser: deleteuser.rows[0],
+    });
   } catch (error) {
-
-      res.status(500).json({
-          statusCode: 500,
-          message: 'Internal Server Error',
-      });
+    res.status(500).json({
+      statusCode: 500,
+      message: "Internal Server Error",
+    });
   }
 };
-
 
 exports.updateUser = async (req, res) => {
   try {
     const {
-      user_id, user_name, review, location, whatsapp,
-      instagram, facebook, url, youtube, contact,city
+      user_id,
+      user_name,
+      review,
+      location,
+      whatsapp,
+      instagram,
+      facebook,
+      url,
+      youtube,
+      contact,
+      city,
     } = req.body;
 
     const brochureFile = req.files?.brochure?.[0];
     const logoFile = req.files?.logo?.[0];
-    const allowedMimeTypes = ['image/png', 'image/jpg', 'image/jpeg', 'application/pdf'];
+    const allowedMimeTypes = [
+      "image/png",
+      "image/jpg",
+      "image/jpeg",
+      "application/pdf",
+    ];
 
-    const isValidFile = (file) => file && allowedMimeTypes.includes(file.mimetype);
+    const isValidFile = (file) =>
+      file && allowedMimeTypes.includes(file.mimetype);
 
     // Validate file types
-    if ((brochureFile && !isValidFile(brochureFile)) || (logoFile && !isValidFile(logoFile))) {
+    if (
+      (brochureFile && !isValidFile(brochureFile)) ||
+      (logoFile && !isValidFile(logoFile))
+    ) {
       return res.status(400).json({
         statusCode: 400,
-        message: 'Invalid file type. Only PNG, JPG, JPEG, and PDF files are allowed.',
+        message:
+          "Invalid file type. Only PNG, JPG, JPEG, and PDF files are allowed.",
       });
     }
 
     if (!user_id) {
       return res.status(400).json({
         statusCode: 400,
-        message: 'User ID is required for updating',
+        message: "User ID is required for updating",
       });
     }
 
@@ -411,14 +397,14 @@ exports.updateUser = async (req, res) => {
       fields.push(`"youtube" = $${index++}`);
       values.push(youtube);
     }
-    if(city){
+    if (city) {
       fields.push(`"city"=$${index++}`);
-      values.push()
+      values.push();
     }
     if (fields.length === 0) {
       return res.status(400).json({
         statusCode: 400,
-        message: 'No fields provided to update',
+        message: "No fields provided to update",
       });
     }
 
@@ -426,7 +412,7 @@ exports.updateUser = async (req, res) => {
 
     const query = `
       UPDATE public.users
-      SET ${fields.join(', ')}
+      SET ${fields.join(", ")}
       WHERE "user_id" = $${index}
       RETURNING *;
     `;
@@ -436,21 +422,20 @@ exports.updateUser = async (req, res) => {
     if (result.rowCount === 0) {
       return res.status(404).json({
         statusCode: 404,
-        message: 'User not found',
+        message: "User not found",
       });
     }
 
     res.status(200).json({
       statusCode: 200,
-      message: 'User updated successfully',
+      message: "User updated successfully",
       user: result.rows[0],
     });
-
   } catch (error) {
     console.error(error);
     res.status(500).json({
       statusCode: 500,
-      message: 'Internal Server Error',
+      message: "Internal Server Error",
     });
   }
 };

@@ -10,7 +10,7 @@ router.post('/adduser',upload.fields([
     ]), userController.addUser);
 router.get('/getalluser',userController.getAllUser);
 router.post('/getUserByid',userController.getUserbyId);
-router.post('/getuserprofile',userController.getUserProfile);
+router.get('/:user_name',userController.getUserByName);
 router.post('/deleteUser',userController.deleteUser);
 router.post('/updateUser',upload.fields([
     {name:'logo',maxCount:1},

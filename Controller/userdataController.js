@@ -230,26 +230,25 @@ exports.getUserbyId = async (req, res) => {
 };
 
 // Controller
-exports.getUserProfile = async (req, res) => {
-  const { user_name } = req.body;
+const getUserByName = async (req, res) => {
+  const userName = req.params.user_name.trim();
 
   try {
-    const userResult = await pool.query(
-      `SELECT * FROM users WHERE user_name = $1`,
-      [user_name],
+    const result = await pool.query(
+      `SELECT *
+       FROM users
+       WHERE LOWER(user_name) = LOWER($1)`,
+      [userName]
     );
 
-    res.status(200).json({
-      statusCode: 200,
-      message: "User Fetched Sucessfully",
-      user: userResult.rows,
-    });
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    res.json({ success: true, data: result.rows });
   } catch (error) {
-    console.error("Error fetching profile:", error);
-    res.status(500).json({
-      statusCode: 200,
-      message: "Internal Server Error",
-    });
+    console.error('Error fetching user:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
 

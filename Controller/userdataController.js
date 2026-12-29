@@ -268,16 +268,10 @@ exports.getUserProfile = async (req, res) => {
     }
 
     const user = userResult.rows[0];
-    const userId = user.user_id;
 
-    const carouselResult = await pool.query(
-      `SELECT * FROM tbl_carousel WHERE user_id = $1`,
-      [userId]
-    );
 
     res.status(200).json({
-      user,
-      carousel: carouselResult.rows
+      user
     });
 
   } catch (error) {

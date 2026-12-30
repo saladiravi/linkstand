@@ -366,7 +366,7 @@ exports.updateUser = async (req, res) => {
       fields.push(`"genrateurl" = $${index++}`);
       values.push(newGenrateUrl);
     }
-    if (review) {
+   if (review !== undefined) {
       fields.push(`"review" = $${index++}`);
       values.push(review);
     }
@@ -395,8 +395,8 @@ exports.updateUser = async (req, res) => {
       values.push(youtube);
     }
     if (city) {
-      fields.push(`"city"=$${index++}`);
-      values.push();
+      fields.push(`"city" = $${index++}`);
+      values.push(city);
     }
     if (fields.length === 0) {
       return res.status(400).json({

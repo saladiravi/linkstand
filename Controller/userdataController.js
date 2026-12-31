@@ -138,7 +138,7 @@ exports.addUser = async (req, res) => {
     const userId = newUser.user_id;
 
     // Generate QR URL
-    const qrData = `https://digispheretech.in/linkstand/${user_name}`;
+    const qrData = `https://linkstand.in/services/${user_name}`;
 
     const qrCodePath = `uploads/qrcode_${userId}.png`;
 
@@ -362,7 +362,7 @@ exports.updateUser = async (req, res) => {
       values.push(user_name);
 
       // Generate new URL if username changes
-      newGenrateUrl = `https://digispheretech.in/linkstand/${user_name}`;
+      newGenrateUrl = `https://linkstand.in/services/${user_name}`;
       fields.push(`"genrateurl" = $${index++}`);
       values.push(newGenrateUrl);
     }
